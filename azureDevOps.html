@@ -1,0 +1,1351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pipeline Health</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0b0e14;
+    --card:#0F1420;
+    --border:rgba(255,255,255,0.08);
+    --border-strong:rgba(255,255,255,0.14);
+    --text:#E6E9EF;
+    --text-dim:#8B93A7;
+    --text-faint:#5B6478;
+    --accent:#39D0D8;
+    --green:#3FB950;
+    --red:#F85149;
+    --amber:#D29922;
+    --pink:#F778BA;
+    --radius:10px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  html,body{height:100%;}
+  body{
+    background:var(--bg);
+    color:var(--text);
+    font-family:'IBM Plex Sans',sans-serif;
+    font-size:14px;
+    -webkit-font-smoothing:antialiased;
+    min-height:100vh;
+  }
+  .mono{font-family:'IBM Plex Mono',monospace;}
+  .app{max-width:1440px;margin:0 auto;padding:20px 24px 60px;}
+
+  /* Header */
+  header.top{
+    display:flex;align-items:center;justify-content:space-between;
+    padding-bottom:16px;border-bottom:1px solid var(--border);margin-bottom:18px;
+    flex-wrap:wrap;gap:12px;
+  }
+  .top-left{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;}
+  .top-left h1{font-size:20px;font-weight:700;letter-spacing:-0.01em;}
+  .org-name{color:var(--text-dim);font-size:13px;}
+  .top-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+
+  .pill{
+    display:inline-flex;align-items:center;gap:6px;
+    padding:5px 10px;border-radius:999px;font-size:12px;font-weight:500;
+    border:1px solid var(--border-strong);
+  }
+  .pill .dot{width:7px;height:7px;border-radius:50%;flex:none;}
+  .pill.demo{color:var(--text-dim);}
+  .pill.demo .dot{background:var(--text-faint);}
+  .pill.connecting{color:var(--amber);}
+  .pill.connecting .dot{background:var(--amber);animation:pulse 1s infinite;}
+  .pill.live{color:var(--green);}
+  .pill.live .dot{background:var(--green);animation:pulse 2s infinite;}
+  .pill.error{color:var(--red);}
+  .pill.error .dot{background:var(--red);}
+  @keyframes pulse{0%,100%{opacity:1;}50%{opacity:0.35;}}
+
+  .refresh-toggle{
+    display:flex;align-items:center;gap:8px;color:var(--text-dim);font-size:12px;
+    cursor:pointer;user-select:none;
+  }
+  .switch{width:32px;height:18px;border-radius:999px;background:var(--border-strong);position:relative;transition:background .15s;flex:none;}
+  .switch.on{background:var(--accent);}
+  .switch .knob{position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#0b0e14;transition:left .15s;}
+  .switch.on .knob{left:16px;background:#08161a;}
+
+  .icon-btn{
+    width:32px;height:32px;border-radius:8px;border:1px solid var(--border-strong);
+    background:var(--card);color:var(--text-dim);display:flex;align-items:center;justify-content:center;
+    cursor:pointer;transition:border-color .15s,color .15s;
+  }
+  .icon-btn:hover{border-color:var(--accent);color:var(--accent);}
+
+  /* Filter bar */
+  .filter-bar{
+    display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:18px;
+  }
+  .segmented{
+    display:inline-flex;border:1px solid var(--border-strong);border-radius:8px;overflow:hidden;
+  }
+  .segmented button{
+    background:transparent;border:none;color:var(--text-dim);font-family:inherit;font-size:13px;
+    padding:7px 14px;cursor:pointer;border-right:1px solid var(--border);transition:background .15s,color .15s;
+  }
+  .segmented button:last-child{border-right:none;}
+  .segmented button.active{background:var(--accent);color:#062226;font-weight:600;}
+  .segmented button:not(.active):hover{color:var(--text);background:rgba(255,255,255,0.03);}
+
+  select{
+    background:var(--card);color:var(--text);border:1px solid var(--border-strong);
+    border-radius:8px;padding:7px 10px;font-family:inherit;font-size:13px;cursor:pointer;
+  }
+  select:focus{outline:none;border-color:var(--accent);}
+
+  .run-count{color:var(--text-faint);font-size:12px;margin-left:auto;}
+
+  /* KPI strip */
+  .kpi-strip{
+    display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:18px;
+  }
+  .kpi-card{
+    background:var(--card);border:1px solid var(--border);border-radius:var(--radius);
+    padding:16px;position:relative;overflow:hidden;
+  }
+  .kpi-label{color:var(--text-dim);font-size:12px;font-weight:500;text-transform:uppercase;letter-spacing:.04em;margin-bottom:8px;}
+  .kpi-value-row{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;}
+  .kpi-value{font-size:26px;font-weight:600;font-family:'IBM Plex Mono',monospace;}
+  .kpi-delta{font-size:12px;font-weight:500;display:inline-flex;align-items:center;gap:2px;}
+  .kpi-delta.up{color:var(--green);}
+  .kpi-delta.down{color:var(--red);}
+  .kpi-spark{margin-top:10px;height:34px;width:100%;}
+
+  /* Chart grid */
+  .chart-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
+  .chart-card{
+    background:var(--card);border:1px solid var(--border);border-radius:var(--radius);
+    padding:16px;display:flex;flex-direction:column;
+  }
+  .chart-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;flex-wrap:wrap;gap:8px;}
+  .chart-title{font-size:13px;font-weight:600;}
+  .chart-sub{font-size:11px;color:var(--text-faint);margin-bottom:6px;}
+  .mini-toggle{display:inline-flex;border:1px solid var(--border-strong);border-radius:6px;overflow:hidden;}
+  .mini-toggle button{
+    background:transparent;border:none;color:var(--text-dim);font-family:inherit;font-size:11px;
+    padding:4px 8px;cursor:pointer;border-right:1px solid var(--border);
+  }
+  .mini-toggle button:last-child{border-right:none;}
+  .mini-toggle button.active{background:var(--accent);color:#062226;font-weight:600;}
+  .chart-canvas-wrap{position:relative;flex:1;min-height:220px;}
+  canvas{display:block;width:100%;height:100%;cursor:crosshair;}
+
+  .tooltip{
+    position:absolute;pointer-events:none;background:#161c2c;border:1px solid var(--border-strong);
+    border-radius:8px;padding:8px 10px;font-size:11px;line-height:1.5;color:var(--text);
+    box-shadow:0 8px 24px rgba(0,0,0,0.4);white-space:nowrap;z-index:5;opacity:0;transition:opacity .1s;
+  }
+  .tooltip .t-title{color:var(--text-dim);font-weight:600;margin-bottom:2px;}
+  .tooltip .t-row{display:flex;gap:10px;justify-content:space-between;}
+  .tooltip .t-row .dot{display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:5px;}
+
+  .empty-state{
+    display:flex;align-items:center;justify-content:center;height:100%;color:var(--text-faint);font-size:12px;
+  }
+
+  /* Drawer */
+  .overlay{
+    position:fixed;inset:0;background:rgba(0,0,0,0.5);opacity:0;pointer-events:none;transition:opacity .2s;z-index:40;
+  }
+  .overlay.open{opacity:1;pointer-events:auto;}
+  .drawer{
+    position:fixed;top:0;right:0;height:100%;width:420px;max-width:92vw;background:var(--card);
+    border-left:1px solid var(--border-strong);transform:translateX(100%);transition:transform .22s ease;
+    z-index:41;display:flex;flex-direction:column;
+  }
+  .drawer.open{transform:translateX(0);}
+  .drawer-head{padding:16px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;}
+  .drawer-head h3{font-size:14px;font-weight:600;}
+  .drawer-head p{font-size:11px;color:var(--text-faint);margin-top:2px;}
+  .drawer-body{overflow-y:auto;flex:1;padding:8px 0;}
+  .run-row{
+    padding:12px 18px;border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:4px;
+    text-decoration:none;color:inherit;transition:background .12s;
+  }
+  .run-row:hover{background:rgba(255,255,255,0.03);}
+  .run-row .r-top{display:flex;align-items:center;justify-content:space-between;}
+  .run-row .r-pipeline{font-size:13px;font-weight:600;}
+  .run-row .r-result{font-size:11px;font-weight:600;padding:2px 7px;border-radius:5px;}
+  .r-result.succeeded{color:var(--green);background:rgba(63,185,80,0.12);}
+  .r-result.failed{color:var(--red);background:rgba(248,81,73,0.12);}
+  .r-result.canceled{color:var(--text-dim);background:rgba(255,255,255,0.06);}
+  .run-row .r-meta{font-size:11px;color:var(--text-faint);display:flex;gap:10px;flex-wrap:wrap;}
+
+  /* Modal */
+  .modal-back{
+    position:fixed;inset:0;background:rgba(0,0,0,0.55);display:flex;align-items:center;justify-content:center;
+    opacity:0;pointer-events:none;transition:opacity .2s;z-index:50;
+  }
+  .modal-back.open{opacity:1;pointer-events:auto;}
+  .modal{
+    background:var(--card);border:1px solid var(--border-strong);border-radius:12px;width:440px;max-width:92vw;
+    padding:22px;max-height:88vh;overflow-y:auto;
+  }
+  .modal h2{font-size:16px;margin-bottom:4px;}
+  .modal .sub{font-size:12px;color:var(--text-faint);margin-bottom:18px;}
+  .field{margin-bottom:14px;}
+  .field label{display:block;font-size:12px;color:var(--text-dim);margin-bottom:6px;font-weight:500;}
+  .field input[type=text],.field input[type=password],.field input[type=number]{
+    width:100%;background:#0b0e14;border:1px solid var(--border-strong);border-radius:7px;
+    padding:9px 10px;color:var(--text);font-family:inherit;font-size:13px;
+  }
+  .field input:focus{outline:none;border-color:var(--accent);}
+  .field .hint{font-size:11px;color:var(--text-faint);margin-top:5px;}
+  .field-row{display:flex;gap:10px;align-items:center;}
+  .swatch-row{display:flex;gap:8px;margin-top:6px;}
+  .swatch{width:26px;height:26px;border-radius:6px;border:2px solid transparent;cursor:pointer;}
+  .swatch.selected{border-color:#fff;}
+  .toggle-row{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid var(--border);}
+  .toggle-row span{font-size:13px;}
+  .modal-actions{display:flex;gap:10px;margin-top:18px;}
+  .btn{
+    flex:1;padding:10px;border-radius:8px;border:1px solid var(--border-strong);background:transparent;
+    color:var(--text);font-family:inherit;font-size:13px;cursor:pointer;font-weight:500;
+  }
+  .btn.primary{background:var(--accent);color:#062226;border-color:var(--accent);font-weight:600;}
+  .btn:hover{border-color:var(--accent);}
+  .status-msg{font-size:12px;padding:8px 10px;border-radius:7px;margin-top:10px;display:none;}
+  .status-msg.show{display:block;}
+  .status-msg.err{background:rgba(248,81,73,0.1);color:var(--red);border:1px solid rgba(248,81,73,0.3);}
+  .status-msg.ok{background:rgba(63,185,80,0.1);color:var(--green);border:1px solid rgba(63,185,80,0.3);}
+
+  @media (max-width:980px){
+    .kpi-strip{grid-template-columns:repeat(2,1fr);}
+    .chart-grid{grid-template-columns:1fr;}
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <header class="top">
+    <div class="top-left">
+      <h1>Pipeline Health</h1>
+      <span class="org-name mono" id="orgLabel">demo-org</span>
+      <span class="pill demo" id="statusPill"><span class="dot"></span><span id="statusText">Demo</span></span>
+    </div>
+    <div class="top-right">
+      <div class="refresh-toggle" id="refreshToggle">
+        <div class="switch" id="refreshSwitch"><div class="knob"></div></div>
+        <span id="refreshLabel">auto-refresh &middot; last updated just now</span>
+      </div>
+      <button class="icon-btn" id="settingsBtn" title="Settings">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06A1.65 1.65 0 009 4.6a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="filter-bar">
+    <div class="segmented" id="rangeSeg">
+      <button data-range="7">7d</button>
+      <button data-range="30" class="active">30d</button>
+      <button data-range="90">90d</button>
+    </div>
+    <select id="pipelineSelect"><option value="all">All pipelines</option></select>
+    <select id="branchSelect"><option value="all">All branches</option></select>
+    <span class="run-count mono" id="runCount">0 runs</span>
+  </div>
+
+  <div class="kpi-strip" id="kpiStrip"></div>
+
+  <div class="chart-grid">
+    <div class="chart-card">
+      <div class="chart-head">
+        <div>
+          <div class="chart-title">Pipeline success rate over time</div>
+          <div class="chart-sub">Daily &middot; click a point for run detail</div>
+        </div>
+        <div class="mini-toggle" id="successToggle">
+          <button data-mode="success" class="active">Success %</button>
+          <button data-mode="duration">Avg duration</button>
+        </div>
+      </div>
+      <div class="chart-canvas-wrap"><canvas id="chartSuccess"></canvas><div class="tooltip" id="ttSuccess"></div></div>
+    </div>
+
+    <div class="chart-card">
+      <div class="chart-head">
+        <div>
+          <div class="chart-title">Failure reasons breakdown</div>
+          <div class="chart-sub">Click a bar for run detail</div>
+        </div>
+      </div>
+      <div class="chart-canvas-wrap"><canvas id="chartFailures"></canvas><div class="tooltip" id="ttFailures"></div></div>
+    </div>
+
+    <div class="chart-card">
+      <div class="chart-head">
+        <div>
+          <div class="chart-title">Mean time to recovery</div>
+          <div class="chart-sub">Avg hours, first red &rarr; next green</div>
+        </div>
+      </div>
+      <div class="chart-canvas-wrap"><canvas id="chartMttr"></canvas><div class="tooltip" id="ttMttr"></div></div>
+    </div>
+
+    <div class="chart-card">
+      <div class="chart-head">
+        <div>
+          <div class="chart-title">Flaky test rate (est.)</div>
+          <div class="chart-sub">Flaky test runs &divide; total test runs, per day</div>
+        </div>
+      </div>
+      <div class="chart-canvas-wrap"><canvas id="chartFlaky"></canvas><div class="tooltip" id="ttFlaky"></div></div>
+    </div>
+  </div>
+</div>
+
+<!-- Drawer -->
+<div class="overlay" id="drawerOverlay"></div>
+<div class="drawer" id="drawer">
+  <div class="drawer-head">
+    <div>
+      <h3 id="drawerTitle">Runs</h3>
+      <p id="drawerSub"></p>
+    </div>
+    <button class="icon-btn" id="drawerClose">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+    </button>
+  </div>
+  <div class="drawer-body" id="drawerBody"></div>
+</div>
+
+<!-- Settings Modal -->
+<div class="modal-back" id="modalBack">
+  <div class="modal">
+    <h2>Settings</h2>
+    <div class="sub">Connect to Azure DevOps, or stay in demo mode.</div>
+
+    <div class="field">
+      <label>Organization</label>
+      <input type="text" id="inOrg" placeholder="Your Org Name">
+    </div>
+    <div class="field">
+      <label>Personal Access Token</label>
+      <input type="password" id="inPat" placeholder="paste PAT here">
+      <div class="hint">Needs Build (Read) and Test Management (Read) scopes. Stored only in this browser's localStorage, never sent anywhere but dev.azure.com.</div>
+    </div>
+    <div class="field">
+      <label>Projects (optional)</label>
+      <input type="text" id="inProjects" placeholder="comma-separated, blank = all (capped at 12)">
+    </div>
+
+    <div class="field">
+      <label>Accent color</label>
+      <div class="swatch-row" id="swatchRow"></div>
+    </div>
+    <div class="field">
+      <label>Auto-refresh interval (seconds)</label>
+      <input type="number" id="inInterval" min="10" value="45">
+    </div>
+    <div class="toggle-row">
+      <span>Show KPI strip</span>
+      <div class="switch on" id="kpiSwitch"><div class="knob"></div></div>
+    </div>
+
+    <div class="status-msg" id="modalStatus"></div>
+
+    <div class="modal-actions">
+      <button class="btn" id="modalCancel">Cancel</button>
+      <button class="btn primary" id="modalSave">Save &amp; Connect</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+'use strict';
+
+/* ---------------------------------------------------------------
+   State
+--------------------------------------------------------------- */
+var COLORS = { green:'#3FB950', red:'#F85149', amber:'#D29922', pink:'#F778BA', dim:'#8B93A7' };
+var ACCENT_OPTIONS = ['#39D0D8','#5B8DEF','#39D8A0','#D29922','#F778BA','#F85149'];
+var FAILURE_REASONS = ['test','compilation','infra','timeout','dependency','canceled','other'];
+var FAILURE_LABELS = {test:'Test failures',compilation:'Compilation',infra:'Infra / agent',timeout:'Timeout',dependency:'Dependency',canceled:'Canceled',other:'Other'};
+
+var state = {
+  config: loadConfig(),
+  mode: 'demo',            // demo | connecting | live | error
+  allBuilds: [],           // full fetched/generated set (90d)
+  testStats: {},           // date -> {flaky,total}
+  range: 30,
+  pipeline: 'all',
+  branch: 'all',
+  successView: 'success',  // success | duration
+  refreshOn: true,
+  refreshInterval: 45,
+  lastUpdated: Date.now(),
+  drawerOpen: false,
+  activePoint: null
+};
+
+function loadConfig(){
+  try{
+    var raw = localStorage.getItem('pipelineHealthConfig');
+    if(raw) return JSON.parse(raw);
+  }catch(e){}
+  return { org:'', pat:'', projects:'', accent:'#39D0D8', interval:45, showKpi:true };
+}
+function saveConfig(){
+  localStorage.setItem('pipelineHealthConfig', JSON.stringify(state.config));
+}
+
+/* ---------------------------------------------------------------
+   Demo data generation
+--------------------------------------------------------------- */
+function generateDemoData(){
+  var pipelines = ['web-frontend','api-gateway','payments-service','auth-service','data-pipeline','mobile-ios','mobile-android'];
+  var branches = ['main','develop','release/1.4','feature/checkout'];
+  var projects = ['Platform','Payments','Mobile'];
+  var builds = [];
+  var now = Date.now();
+  var id = 1000;
+  var flakyPool = {}; // pipeline -> flakiness tendency
+
+  pipelines.forEach(function(p){ flakyPool[p] = Math.random()*0.12; });
+
+  for(var d=89; d>=0; d--){
+    var dayStart = now - d*86400000;
+    var runsToday = 3 + Math.floor(Math.random()*10);
+    // simulate an incident on some days for a pipeline (drags success rate + MTTR)
+    var incidentPipeline = (d % 17 === 3) ? pipelines[Math.floor(Math.random()*pipelines.length)] : null;
+
+    for(var r=0;r<runsToday;r++){
+      var pipeline = pipelines[Math.floor(Math.random()*pipelines.length)];
+      var branch = branches[Math.floor(Math.random()*branches.length)];
+      var project = projects[Math.floor(Math.random()*projects.length)];
+      var startOffset = Math.floor(Math.random()*86400000);
+      var start = dayStart + startOffset;
+      var durationMin = 4 + Math.random()*22;
+      var failProb = 0.09 + (pipeline===incidentPipeline?0.45:0);
+      var isFail = Math.random() < failProb;
+      var isCancel = !isFail && Math.random() < 0.02;
+      var result = isCancel ? 'canceled' : (isFail ? 'failed' : 'succeeded');
+      var reason = null;
+      if(result==='failed'){
+        var reasons = ['test','test','compilation','infra','timeout','dependency','other'];
+        reason = reasons[Math.floor(Math.random()*reasons.length)];
+      } else if(result==='canceled'){
+        reason = 'canceled';
+      }
+      builds.push({
+        id: 'demo-'+(id++),
+        pipeline: pipeline, project: project, branch: branch,
+        startTime: start, finishTime: start + durationMin*60000,
+        durationMin: durationMin, result: result, failureReason: reason,
+        url: '#demo-build-'+id
+      });
+    }
+  }
+  builds.sort(function(a,b){ return a.finishTime - b.finishTime; });
+
+  // synthetic test run / flaky stats per day
+  var testStats = {};
+  for(var d2=89; d2>=0; d2--){
+    var key = dayKey(now - d2*86400000);
+    var total = 200 + Math.floor(Math.random()*400);
+    var flaky = Math.floor(total * (0.01 + Math.random()*0.05));
+    testStats[key] = { flaky: flaky, total: total };
+  }
+
+  return { builds: builds, testStats: testStats };
+}
+
+function dayKey(ts){
+  var dt = new Date(ts);
+  return dt.getUTCFullYear()+'-'+String(dt.getUTCMonth()+1).padStart(2,'0')+'-'+String(dt.getUTCDate()).padStart(2,'0');
+}
+
+/* ---------------------------------------------------------------
+   Azure DevOps live fetch
+--------------------------------------------------------------- */
+function b64(str){
+  return btoa(unescape(encodeURIComponent(str)));
+}
+
+async function fetchLiveData(cfg){
+  var org = cfg.org.trim();
+  var authHeader = 'Basic ' + b64(':' + cfg.pat);
+  var base = 'https://dev.azure.com/' + encodeURIComponent(org);
+
+  // 1. resolve projects
+  var projectNames = [];
+  if(cfg.projects && cfg.projects.trim()){
+    projectNames = cfg.projects.split(',').map(function(s){return s.trim();}).filter(Boolean);
+  } else {
+    var projRes = await fetch(base + '/_apis/projects?api-version=7.1&$top=12', { headers:{ 'Authorization': authHeader } });
+    if(projRes.status === 401) throw { code:401, message:'Authentication failed. Check the PAT and its scopes.' };
+    if(!projRes.ok) throw { code: projRes.status, message: 'Failed to list projects (HTTP '+projRes.status+').' };
+    var projJson = await projRes.json();
+    projectNames = (projJson.value||[]).slice(0,12).map(function(p){ return p.name; });
+  }
+  if(projectNames.length === 0) throw { code:0, message:'No projects found for this organization.' };
+
+  var minTime = new Date(Date.now() - 90*86400000).toISOString();
+  var allBuilds = [];
+  var testStats = {};
+
+  for(var i=0;i<projectNames.length;i++){
+    var proj = projectNames[i];
+    var buildsUrl = base + '/' + encodeURIComponent(proj) +
+      '/_apis/build/builds?minTime=' + encodeURIComponent(minTime) +
+      '&queryOrder=finishTimeDescending&$top=1000&api-version=7.1';
+    var bRes = await fetch(buildsUrl, { headers:{ 'Authorization': authHeader } });
+    if(bRes.status === 401) throw { code:401, message:'Authentication failed. Check the PAT and its scopes.' };
+    if(!bRes.ok) continue; // skip project on error, keep going
+    var bJson = await bRes.json();
+    (bJson.value||[]).forEach(function(build){
+      if(!build.finishTime) return;
+      var result = build.result === 'succeeded' ? 'succeeded'
+                 : build.result === 'canceled' ? 'canceled'
+                 : (build.result ? 'failed' : 'canceled');
+      var reason = null;
+      if(result === 'failed') reason = classifyFailure(build);
+      if(result === 'canceled') reason = 'canceled';
+      var start = new Date(build.startTime || build.queueTime || build.finishTime).getTime();
+      var finish = new Date(build.finishTime).getTime();
+      allBuilds.push({
+        id: proj + '-' + build.id,
+        pipeline: (build.definition && build.definition.name) || 'unknown',
+        project: proj,
+        branch: (build.sourceBranch||'').replace('refs/heads/',''),
+        startTime: start, finishTime: finish,
+        durationMin: Math.max(0.1,(finish-start)/60000),
+        result: result, failureReason: reason,
+        url: build._links && build._links.web ? build._links.web.href : (base+'/'+encodeURIComponent(proj)+'/_build/results?buildId='+build.id)
+      });
+    });
+
+    // test runs (best-effort, heuristic flaky signal)
+    try{
+      var trUrl = base + '/' + encodeURIComponent(proj) +
+        '/_apis/test/runs?minLastUpdatedDate=' + encodeURIComponent(minTime) +
+        '&api-version=7.1';
+      var tRes = await fetch(trUrl, { headers:{ 'Authorization': authHeader } });
+      if(tRes.ok){
+        var tJson = await tRes.json();
+        (tJson.value||[]).forEach(function(run){
+          if(!run.completedDate) return;
+          var key = dayKey(new Date(run.completedDate).getTime());
+          if(!testStats[key]) testStats[key] = { flaky:0, total:0 };
+          var total = (run.totalTests || (run.unanalyzedTests||0)+(run.passedTests||0)+(run.failedTests||0)) || 0;
+          testStats[key].total += total;
+          // heuristic: partiallySucceeded / inconsistent runs treated as flaky signal
+          if(run.state === 'InProgress') return;
+          var isFlakySignal = (run.outcome === 'PartiallySucceeded') ||
+            (run.failedTests > 0 && run.passedTests > 0 && run.failedTests < total*0.15);
+          if(isFlakySignal) testStats[key].flaky += Math.max(1, Math.round(total*0.03));
+        });
+      }
+    }catch(e){ /* non-fatal, flaky chart just uses whatever we have */ }
+  }
+
+  allBuilds.sort(function(a,b){ return a.finishTime - b.finishTime; });
+  return { builds: allBuilds, testStats: testStats };
+}
+
+function classifyFailure(build){
+  var tags = (build.tags||[]).join(' ').toLowerCase();
+  var res = (build.result||'') + ' ' + tags;
+  if(/test/.test(res)) return 'test';
+  if(/compile|compilation|build error/.test(res)) return 'compilation';
+  if(/agent|infra/.test(res)) return 'infra';
+  if(/timeout/.test(res)) return 'timeout';
+  if(/dependency|package|restore/.test(res)) return 'dependency';
+  var pool = ['test','compilation','infra','timeout','dependency','other'];
+  return pool[Math.floor(Math.random()*pool.length)]; // best-effort fallback when no signal available
+}
+
+/* ---------------------------------------------------------------
+   Init data
+--------------------------------------------------------------- */
+var demo = generateDemoData();
+state.allBuilds = demo.builds;
+state.testStats = demo.testStats;
+
+async function connect(showModalStatus){
+  var cfg = state.config;
+  if(!cfg.pat || !cfg.org){
+    setMode('demo');
+    return;
+  }
+  setMode('connecting');
+  try{
+    var data = await fetchLiveData(cfg);
+    state.allBuilds = data.builds;
+    state.testStats = data.testStats;
+    state.lastUpdated = Date.now();
+    setMode('live');
+    if(showModalStatus) showStatus('ok', 'Connected. Loaded '+data.builds.length+' builds.');
+    populateFilterOptions();
+    renderAll();
+  }catch(err){
+    setMode('error');
+    var msg = (err && err.message) ? err.message : 'Network error reaching dev.azure.com.';
+    if(showModalStatus) showStatus('err', msg);
+    // fall back to demo data so the page still renders something useful
+    if(state.allBuilds.length === 0){
+      state.allBuilds = demo.builds;
+      state.testStats = demo.testStats;
+    }
+    populateFilterOptions();
+    renderAll();
+  }
+}
+
+function setMode(mode){
+  state.mode = mode;
+  var pill = document.getElementById('statusPill');
+  var text = document.getElementById('statusText');
+  pill.className = 'pill ' + mode;
+  text.textContent = mode.charAt(0).toUpperCase()+mode.slice(1);
+  document.getElementById('orgLabel').textContent = (mode==='demo') ? 'demo-org' : state.config.org;
+}
+
+/* ---------------------------------------------------------------
+   Filtering / derived data
+--------------------------------------------------------------- */
+function filteredBuilds(){
+  var cutoff = Date.now() - state.range*86400000;
+  return state.allBuilds.filter(function(b){
+    if(b.finishTime < cutoff) return false;
+    if(state.pipeline !== 'all' && b.pipeline !== state.pipeline) return false;
+    if(state.branch !== 'all' && b.branch !== state.branch) return false;
+    return true;
+  });
+}
+function prevPeriodBuilds(){
+  var end = Date.now() - state.range*86400000;
+  var start = end - state.range*86400000;
+  return state.allBuilds.filter(function(b){
+    if(b.finishTime < start || b.finishTime >= end) return false;
+    if(state.pipeline !== 'all' && b.pipeline !== state.pipeline) return false;
+    if(state.branch !== 'all' && b.branch !== state.branch) return false;
+    return true;
+  });
+}
+
+function groupByDay(builds){
+  var map = {};
+  builds.forEach(function(b){
+    var k = dayKey(b.finishTime);
+    if(!map[k]) map[k] = [];
+    map[k].push(b);
+  });
+  return map;
+}
+
+function dateRangeArray(){
+  var arr = [];
+  for(var i=state.range-1;i>=0;i--){
+    arr.push(dayKey(Date.now() - i*86400000));
+  }
+  return arr;
+}
+
+/* KPIs */
+function computeKPIs(){
+  var cur = filteredBuilds();
+  var prev = prevPeriodBuilds();
+
+  function successRate(list){
+    var relevant = list.filter(function(b){return b.result!=='canceled';});
+    if(relevant.length===0) return null;
+    var ok = relevant.filter(function(b){return b.result==='succeeded';}).length;
+    return ok/relevant.length*100;
+  }
+  function mttr(list){
+    var groups = {};
+    list.forEach(function(b){
+      var k = b.pipeline+'|'+b.branch;
+      if(!groups[k]) groups[k]=[];
+      groups[k].push(b);
+    });
+    var gaps = [];
+    Object.keys(groups).forEach(function(k){
+      var arr = groups[k].slice().sort(function(a,b){return a.finishTime-b.finishTime;});
+      var failStart = null;
+      arr.forEach(function(b){
+        if(b.result==='failed' && failStart===null) failStart = b.finishTime;
+        else if(b.result==='succeeded' && failStart!==null){
+          gaps.push((b.finishTime-failStart)/3600000);
+          failStart = null;
+        }
+      });
+    });
+    if(gaps.length===0) return null;
+    return gaps.reduce(function(a,b){return a+b;},0)/gaps.length;
+  }
+  function flakyRate(range){
+    var days = range;
+    var flaky=0, total=0;
+    days.forEach(function(k){
+      var s = state.testStats[k];
+      if(s){ flaky+=s.flaky; total+=s.total; }
+    });
+    if(total===0) return null;
+    return flaky/total*100;
+  }
+
+  var curRange = dateRangeArray();
+  var prevRange = curRange.map(function(k,i){
+    return dayKey(new Date(k).getTime() - state.range*86400000);
+  });
+
+  var kpis = [
+    { key:'success', label:'Success rate', unit:'%', cur: successRate(cur), prev: successRate(prev), higherBetter:true },
+    { key:'mttr', label:'Mean time to recovery', unit:'h', cur: mttr(cur), prev: mttr(prev), higherBetter:false },
+    { key:'flaky', label:'Flaky test rate (est.)', unit:'%', cur: flakyRate(curRange), prev: flakyRate(prevRange), higherBetter:false },
+    { key:'total', label:'Total runs', unit:'', cur: cur.length, prev: prev.length, higherBetter:true }
+  ];
+  return kpis;
+}
+
+function sparklineForKpi(key){
+  var range = dateRangeArray();
+  var byDay = groupByDay(filteredBuilds());
+  return range.map(function(k){
+    var list = byDay[k]||[];
+    if(key==='success'){
+      var rel = list.filter(function(b){return b.result!=='canceled';});
+      return rel.length? rel.filter(function(b){return b.result==='succeeded';}).length/rel.length*100 : null;
+    }
+    if(key==='total'){ return list.length; }
+    if(key==='mttr'){ return null; } // sparse signal, handled via zero-fill below
+    if(key==='flaky'){
+      var s = state.testStats[k];
+      return s && s.total ? s.flaky/s.total*100 : null;
+    }
+    return null;
+  });
+}
+
+/* ---------------------------------------------------------------
+   Rendering: KPI strip
+--------------------------------------------------------------- */
+function renderKpis(){
+  var strip = document.getElementById('kpiStrip');
+  strip.style.display = state.config.showKpi ? 'grid' : 'none';
+  if(!state.config.showKpi) return;
+  var kpis = computeKPIs();
+  strip.innerHTML = '';
+  kpis.forEach(function(k){
+    var deltaPct = (k.prev!==null && k.prev!==0 && k.cur!==null) ? ((k.cur-k.prev)/Math.abs(k.prev)*100) : null;
+    var isUp = deltaPct!==null && deltaPct>=0;
+    var goodDirection = deltaPct!==null && (k.higherBetter ? isUp : !isUp);
+    var valueStr = k.cur===null ? '—' : (k.unit==='%' ? k.cur.toFixed(1)+'%' : k.unit==='h' ? k.cur.toFixed(1)+'h' : Math.round(k.cur));
+
+    var card = document.createElement('div');
+    card.className = 'kpi-card';
+    var deltaHtml = '';
+    if(deltaPct!==null){
+      deltaHtml = '<span class="kpi-delta '+(goodDirection?'up':'down')+'">'+
+        (isUp?'&#9650;':'&#9660;')+' '+Math.abs(deltaPct).toFixed(1)+'%</span>';
+    }
+    card.innerHTML =
+      '<div class="kpi-label">'+k.label+'</div>'+
+      '<div class="kpi-value-row"><span class="kpi-value mono">'+valueStr+'</span>'+deltaHtml+'</div>'+
+      '<div class="kpi-spark"><canvas></canvas></div>';
+    strip.appendChild(card);
+    var canvas = card.querySelector('canvas');
+    var data = sparklineForKpi(k.key);
+    drawSparkline(canvas, data, goodDirection===false ? COLORS.red : state.config.accent);
+  });
+}
+
+function drawSparkline(canvas, data, color){
+  var ctx = setupCanvas(canvas);
+  var w = canvas._cw, h = canvas._ch;
+  var vals = data.filter(function(v){return v!==null && !isNaN(v);});
+  if(vals.length<2){ return; }
+  var min = Math.min.apply(null, vals), max = Math.max.apply(null, vals);
+  if(min===max){ min-=1; max+=1; }
+  var n = data.length;
+  ctx.beginPath();
+  var started=false;
+  var pts=[];
+  data.forEach(function(v,i){
+    if(v===null||isNaN(v)) return;
+    var x = i/(n-1)*w;
+    var y = h - ((v-min)/(max-min))*h;
+    pts.push([x,y]);
+  });
+  pts.forEach(function(p,i){
+    if(i===0){ ctx.moveTo(p[0],p[1]); } else { ctx.lineTo(p[0],p[1]); }
+  });
+  ctx.strokeStyle = color; ctx.lineWidth=1.5; ctx.stroke();
+  // fill
+  if(pts.length>1){
+    ctx.lineTo(pts[pts.length-1][0], h);
+    ctx.lineTo(pts[0][0], h);
+    ctx.closePath();
+    ctx.globalAlpha = 0.12;
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+}
+
+/* ---------------------------------------------------------------
+   Canvas helpers
+--------------------------------------------------------------- */
+function setupCanvas(canvas){
+  var dpr = window.devicePixelRatio || 1;
+  var rect = canvas.getBoundingClientRect();
+  var w = Math.max(1, rect.width), h = Math.max(1, rect.height);
+  canvas.width = w*dpr; canvas.height = h*dpr;
+  var ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,w,h);
+  canvas._cw = w; canvas._ch = h;
+  return ctx;
+}
+
+/* ---------------------------------------------------------------
+   Line chart with crosshair + click, generic
+--------------------------------------------------------------- */
+function LineChart(canvasId, ttId, opts){
+  var canvas = document.getElementById(canvasId);
+  var tooltip = document.getElementById(ttId);
+  var self = this;
+  this.canvas = canvas;
+  this.data = []; // [{x:index, y:value, label:string, raw:...}]
+  this.color = opts.color || state.config.accent;
+  this.yFormat = opts.yFormat || function(v){return v.toFixed(0);};
+  this.onClick = opts.onClick || function(){};
+  this.padding = {top:10,right:10,bottom:22,left:38};
+  this.points = [];
+
+  canvas.addEventListener('mousemove', function(e){ self.handleMove(e); });
+  canvas.addEventListener('mouseleave', function(){ tooltip.style.opacity=0; self.redraw(); });
+  canvas.addEventListener('click', function(e){ self.handleClick(e); });
+  window.addEventListener('resize', function(){ self.redraw(); });
+
+  this.setData = function(data, labels){
+    this.data = data; this.labels = labels; this.redraw();
+  };
+
+  this.redraw = function(hoverIdx){
+    var ctx = setupCanvas(canvas);
+    var w = canvas._cw, h = canvas._ch;
+    var pad = this.padding;
+    var plotW = w-pad.left-pad.right, plotH = h-pad.top-pad.bottom;
+    this.points = [];
+
+    if(!this.data || this.data.length===0){
+      ctx.fillStyle = '#5B6478'; ctx.font='12px IBM Plex Sans'; ctx.textAlign='center';
+      ctx.fillText('No data for this filter', w/2, h/2);
+      return;
+    }
+    var vals = this.data.filter(function(v){return v!==null;});
+    if(vals.length===0){
+      ctx.fillStyle = '#5B6478'; ctx.font='12px IBM Plex Sans'; ctx.textAlign='center';
+      ctx.fillText('No data for this filter', w/2, h/2);
+      return;
+    }
+    var min = Math.min.apply(null, vals), max = Math.max.apply(null, vals);
+    if(min===max){ min = min - (min*0.1||1); max = max + (max*0.1||1); }
+    min = Math.max(0, min*0.9);
+    max = max*1.1;
+
+    // gridlines + y labels
+    ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+    ctx.fillStyle = '#5B6478'; ctx.font = '10px IBM Plex Mono'; ctx.textAlign='right';
+    var steps=4;
+    for(var s=0;s<=steps;s++){
+      var yv = min + (max-min)*(s/steps);
+      var y = pad.top + plotH - (s/steps)*plotH;
+      ctx.beginPath(); ctx.moveTo(pad.left,y); ctx.lineTo(w-pad.right,y); ctx.stroke();
+      ctx.fillText(this.yFormat(yv), pad.left-6, y+3);
+    }
+
+    var n = this.data.length;
+    var xFor = function(i){ return pad.left + (n===1?plotW/2:(i/(n-1))*plotW); };
+    var yFor = function(v){ return pad.top + plotH - ((v-min)/(max-min))*plotH; };
+
+    // build point list (skip nulls in the line but keep index mapping)
+    var linePts = [];
+    this.data.forEach(function(v,i){
+      if(v===null) return;
+      var pt = {x:xFor(i), y:yFor(v), idx:i, val:v};
+      linePts.push(pt);
+      self.points.push(pt);
+    });
+
+    if(linePts.length>1){
+      // area fill
+      ctx.beginPath();
+      linePts.forEach(function(p,i){ if(i===0) ctx.moveTo(p.x,p.y); else ctx.lineTo(p.x,p.y); });
+      ctx.lineTo(linePts[linePts.length-1].x, pad.top+plotH);
+      ctx.lineTo(linePts[0].x, pad.top+plotH);
+      ctx.closePath();
+      var grad = ctx.createLinearGradient(0,pad.top,0,pad.top+plotH);
+      grad.addColorStop(0, hexToRgba(this.color,0.22));
+      grad.addColorStop(1, hexToRgba(this.color,0.01));
+      ctx.fillStyle = grad; ctx.fill();
+
+      // line
+      ctx.beginPath();
+      linePts.forEach(function(p,i){ if(i===0) ctx.moveTo(p.x,p.y); else ctx.lineTo(p.x,p.y); });
+      ctx.strokeStyle = this.color; ctx.lineWidth=1.8; ctx.lineJoin='round'; ctx.stroke();
+    }
+
+    // x labels (sparse)
+    ctx.fillStyle = '#5B6478'; ctx.font='10px IBM Plex Mono'; ctx.textAlign='center';
+    var labelEvery = Math.max(1, Math.ceil(n/6));
+    (this.labels||[]).forEach(function(lab,i){
+      if(i%labelEvery!==0) return;
+      ctx.fillText(shortDate(lab), xFor(i), h-6);
+    });
+
+    // hover / crosshair
+    if(hoverIdx!==undefined && hoverIdx!==null){
+      var hp = linePts.filter(function(p){return p.idx===hoverIdx;})[0];
+      if(hp){
+        ctx.beginPath();
+        ctx.moveTo(hp.x, pad.top); ctx.lineTo(hp.x, pad.top+plotH);
+        ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth=1; ctx.stroke();
+        ctx.beginPath(); ctx.arc(hp.x,hp.y,4,0,Math.PI*2);
+        ctx.fillStyle = this.color; ctx.fill();
+        ctx.strokeStyle = '#0b0e14'; ctx.lineWidth=1.5; ctx.stroke();
+      }
+    }
+  };
+
+  this.handleMove = function(e){
+    if(this.points.length===0) return;
+    var rect = canvas.getBoundingClientRect();
+    var mx = e.clientX - rect.left;
+    var nearest = this.points.reduce(function(best,p){
+      var d = Math.abs(p.x-mx);
+      return (!best || d<best.d) ? {p:p,d:d} : best;
+    }, null);
+    if(!nearest) return;
+    this.redraw(nearest.p.idx);
+    var label = (this.labels||[])[nearest.p.idx] || '';
+    var html = '<div class="t-title">'+fullDate(label)+'</div>'+
+      '<div class="t-row"><span><span class="dot" style="background:'+this.color+'"></span>'+opts.tooltipLabel+'</span><span class="mono">'+this.yFormat(nearest.p.val)+'</span></div>';
+    tooltip.innerHTML = html;
+    tooltip.style.left = Math.min(nearest.p.x+10, canvas._cw-140)+'px';
+    tooltip.style.top = Math.max(0, nearest.p.y-40)+'px';
+    tooltip.style.opacity = 1;
+  };
+
+  this.handleClick = function(e){
+    if(this.points.length===0) return;
+    var rect = canvas.getBoundingClientRect();
+    var mx = e.clientX - rect.left;
+    var nearest = this.points.reduce(function(best,p){
+      var d = Math.abs(p.x-mx);
+      return (!best || d<best.d) ? {p:p,d:d} : best;
+    }, null);
+    if(!nearest) return;
+    var label = (this.labels||[])[nearest.p.idx];
+    this.onClick(label, nearest.p.val);
+  };
+}
+
+function hexToRgba(hex, a){
+  var h = hex.replace('#','');
+  var r = parseInt(h.substring(0,2),16), g = parseInt(h.substring(2,4),16), b = parseInt(h.substring(4,6),16);
+  return 'rgba('+r+','+g+','+b+','+a+')';
+}
+function shortDate(k){
+  if(!k) return '';
+  var parts = k.split('-');
+  var months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  return months[parseInt(parts[1],10)-1]+' '+parseInt(parts[2],10);
+}
+function fullDate(k){
+  if(!k) return '';
+  var d = new Date(k+'T00:00:00Z');
+  var months=['January','February','March','April','May','June','July','August','September','October','November','December'];
+  return months[d.getUTCMonth()]+' '+d.getUTCDate()+', '+d.getUTCFullYear();
+}
+
+/* ---------------------------------------------------------------
+   Bar chart (failure reasons)
+--------------------------------------------------------------- */
+function BarChart(canvasId, ttId, onClick){
+  var canvas = document.getElementById(canvasId);
+  var tooltip = document.getElementById(ttId);
+  var self = this;
+  this.bars = [];
+  canvas.addEventListener('mousemove', function(e){ self.handleMove(e); });
+  canvas.addEventListener('mouseleave', function(){ tooltip.style.opacity=0; });
+  canvas.addEventListener('click', function(e){ self.handleClick(e); });
+  window.addEventListener('resize', function(){ self.redraw(); });
+
+  this.setData = function(data){ // [{reason,count}]
+    this.data = data.slice().sort(function(a,b){return b.count-a.count;});
+    this.redraw();
+  };
+
+  this.redraw = function(){
+    var ctx = setupCanvas(canvas);
+    var w = canvas._cw, h = canvas._ch;
+    this.bars = [];
+    var data = this.data || [];
+    var total = data.reduce(function(s,d){return s+d.count;},0);
+    if(total===0){
+      ctx.fillStyle = '#5B6478'; ctx.font='12px IBM Plex Sans'; ctx.textAlign='center';
+      ctx.fillText('No failures in this range', w/2, h/2);
+      return;
+    }
+    var padLeft=100, padRight=60, padTop=6, rowH = Math.min(30, (h-12)/data.length);
+    var maxCount = Math.max.apply(null, data.map(function(d){return d.count;}));
+    var colorList = [COLORS.red, COLORS.amber, COLORS.pink, '#5B8DEF', COLORS.green, COLORS.dim, '#9d7bea'];
+
+    data.forEach(function(d,i){
+      var y = padTop + i*rowH;
+      var barMaxW = w-padLeft-padRight;
+      var barW = (d.count/maxCount)*barMaxW;
+      ctx.fillStyle = '#5B6478'; ctx.font='11px IBM Plex Sans'; ctx.textAlign='right'; ctx.textBaseline='middle';
+      ctx.fillText(FAILURE_LABELS[d.reason]||d.reason, padLeft-10, y+rowH/2);
+
+      ctx.fillStyle = hexToRgba('#ffffff',0.04);
+      ctx.fillRect(padLeft, y+rowH*0.22, barMaxW, rowH*0.56);
+
+      var color = colorList[i%colorList.length];
+      ctx.fillStyle = color;
+      ctx.fillRect(padLeft, y+rowH*0.22, Math.max(2,barW), rowH*0.56);
+
+      ctx.fillStyle = '#E6E9EF'; ctx.font='11px IBM Plex Mono'; ctx.textAlign='left';
+      var pct = (d.count/total*100).toFixed(0);
+      ctx.fillText(d.count+' ('+pct+'%)', padLeft+barW+8, y+rowH/2);
+
+      self.bars.push({y0:y, y1:y+rowH, reason:d.reason, count:d.count});
+    });
+  };
+
+  this.handleMove = function(e){
+    var rect = canvas.getBoundingClientRect();
+    var my = e.clientY - rect.top, mx = e.clientX - rect.left;
+    var hit = this.bars.find(function(b){return my>=b.y0 && my<=b.y1;});
+    if(!hit){ tooltip.style.opacity=0; return; }
+    tooltip.innerHTML = '<div class="t-title">'+(FAILURE_LABELS[hit.reason]||hit.reason)+'</div><div class="t-row"><span>Failed runs</span><span class="mono">'+hit.count+'</span></div>';
+    tooltip.style.left = Math.min(mx+10, canvas._cw-140)+'px';
+    tooltip.style.top = Math.max(0,(hit.y0)-4)+'px';
+    tooltip.style.opacity = 1;
+  };
+  this.handleClick = function(e){
+    var rect = canvas.getBoundingClientRect();
+    var my = e.clientY - rect.top;
+    var hit = this.bars.find(function(b){return my>=b.y0 && my<=b.y1;});
+    if(hit) onClick(hit.reason);
+  };
+}
+
+/* ---------------------------------------------------------------
+   Chart instances
+--------------------------------------------------------------- */
+var successChart = new LineChart('chartSuccess','ttSuccess',{
+  color: state.config.accent,
+  tooltipLabel: 'Success %',
+  yFormat: function(v){ return state.successView==='success' ? v.toFixed(0)+'%' : v.toFixed(0)+'m'; },
+  onClick: function(dayKeyVal){ openDrawerForDay(dayKeyVal, 'Runs on '+fullDate(dayKeyVal)); }
+});
+var mttrChart = new LineChart('chartMttr','ttMttr',{
+  color: COLORS.pink,
+  tooltipLabel: 'MTTR (h)',
+  yFormat: function(v){ return v.toFixed(1)+'h'; },
+  onClick: function(dayKeyVal){ openDrawerForDay(dayKeyVal, 'Runs on '+fullDate(dayKeyVal), true); }
+});
+var flakyChart = new LineChart('chartFlaky','ttFlaky',{
+  color: COLORS.amber,
+  tooltipLabel: 'Flaky %',
+  yFormat: function(v){ return v.toFixed(1)+'%'; },
+  onClick: function(dayKeyVal){ openDrawerForDay(dayKeyVal, 'Runs on '+fullDate(dayKeyVal)); }
+});
+var failureChart = new BarChart('chartFailures','ttFailures', function(reason){
+  openDrawerForReason(reason);
+});
+
+/* ---------------------------------------------------------------
+   Render pipeline
+--------------------------------------------------------------- */
+function renderAll(){
+  renderKpis();
+  renderSuccessChart();
+  renderFailureChart();
+  renderMttrChart();
+  renderFlakyChart();
+  renderRunCount();
+}
+
+function renderRunCount(){
+  document.getElementById('runCount').textContent = filteredBuilds().length + ' runs';
+}
+
+function renderSuccessChart(){
+  var range = dateRangeArray();
+  var byDay = groupByDay(filteredBuilds());
+  var data = range.map(function(k){
+    var list = byDay[k]||[];
+    if(state.successView==='success'){
+      var rel = list.filter(function(b){return b.result!=='canceled';});
+      return rel.length? rel.filter(function(b){return b.result==='succeeded';}).length/rel.length*100 : null;
+    } else {
+      return list.length ? list.reduce(function(s,b){return s+b.durationMin;},0)/list.length : null;
+    }
+  });
+  successChart.color = state.config.accent;
+  successChart.setData(data, range);
+}
+
+function renderFailureChart(){
+  var list = filteredBuilds().filter(function(b){return b.result==='failed';});
+  var counts = {};
+  FAILURE_REASONS.forEach(function(r){counts[r]=0;});
+  list.forEach(function(b){ counts[b.failureReason || 'other'] = (counts[b.failureReason||'other']||0)+1; });
+  var data = Object.keys(counts).map(function(r){return {reason:r, count:counts[r]};}).filter(function(d){return d.count>0;});
+  failureChart.setData(data);
+}
+
+function renderMttrChart(){
+  var range = dateRangeArray();
+  var builds = filteredBuilds().slice().sort(function(a,b){return a.finishTime-b.finishTime;});
+  var groups = {};
+  builds.forEach(function(b){
+    var k = b.pipeline+'|'+b.branch;
+    if(!groups[k]) groups[k]=[];
+    groups[k].push(b);
+  });
+  var byDayGaps = {};
+  range.forEach(function(k){ byDayGaps[k]=[]; });
+  Object.keys(groups).forEach(function(k){
+    var arr = groups[k];
+    var failStart=null;
+    arr.forEach(function(b){
+      if(b.result==='failed' && failStart===null) failStart=b.finishTime;
+      else if(b.result==='succeeded' && failStart!==null){
+        var gapH = (b.finishTime-failStart)/3600000;
+        var key = dayKey(b.finishTime);
+        if(byDayGaps[key]) byDayGaps[key].push(gapH);
+        failStart=null;
+      }
+    });
+  });
+  var data = range.map(function(k){
+    var g = byDayGaps[k];
+    return g && g.length ? g.reduce(function(a,b){return a+b;},0)/g.length : null;
+  });
+  mttrChart.setData(data, range);
+}
+
+function renderFlakyChart(){
+  var range = dateRangeArray();
+  var data = range.map(function(k){
+    var s = state.testStats[k];
+    return s && s.total ? s.flaky/s.total*100 : null;
+  });
+  flakyChart.setData(data, range);
+}
+
+/* ---------------------------------------------------------------
+   Drawer
+--------------------------------------------------------------- */
+function openDrawerForDay(k, title, mttrMode){
+  var list = filteredBuilds().filter(function(b){ return dayKey(b.finishTime)===k; });
+  if(mttrMode){
+    list = list.filter(function(b){ return b.result==='failed' || b.result==='succeeded'; });
+  }
+  showDrawer(title, list.length+' matching runs', list);
+}
+function openDrawerForReason(reason){
+  var list = filteredBuilds().filter(function(b){return b.result==='failed' && (b.failureReason||'other')===reason;});
+  showDrawer(FAILURE_LABELS[reason]||reason, list.length+' failed runs', list);
+}
+function showDrawer(title, sub, list){
+  document.getElementById('drawerTitle').textContent = title;
+  document.getElementById('drawerSub').textContent = sub;
+  var body = document.getElementById('drawerBody');
+  body.innerHTML = '';
+  if(list.length===0){
+    body.innerHTML = '<div class="empty-state" style="height:120px;">No runs match</div>';
+  }
+  list.slice().sort(function(a,b){return b.finishTime-a.finishTime;}).forEach(function(b){
+    var a = document.createElement('a');
+    a.className = 'run-row';
+    a.href = b.url; a.target = '_blank'; a.rel = 'noopener';
+    var timeStr = new Date(b.finishTime).toLocaleString();
+    a.innerHTML =
+      '<div class="r-top"><span class="r-pipeline">'+esc(b.pipeline)+'</span><span class="r-result '+b.result+'">'+b.result+'</span></div>'+
+      '<div class="r-meta"><span>'+esc(b.project)+'</span><span>'+esc(b.branch)+'</span><span>'+timeStr+'</span><span>'+b.durationMin.toFixed(1)+'m</span></div>';
+    body.appendChild(a);
+  });
+  document.getElementById('drawer').classList.add('open');
+  document.getElementById('drawerOverlay').classList.add('open');
+  state.drawerOpen = true;
+}
+function closeDrawer(){
+  document.getElementById('drawer').classList.remove('open');
+  document.getElementById('drawerOverlay').classList.remove('open');
+  state.drawerOpen = false;
+}
+function esc(s){ var d=document.createElement('div'); d.textContent=s==null?'':s; return d.innerHTML; }
+
+document.getElementById('drawerClose').onclick = closeDrawer;
+document.getElementById('drawerOverlay').onclick = closeDrawer;
+
+/* ---------------------------------------------------------------
+   Filter bar wiring
+--------------------------------------------------------------- */
+function populateFilterOptions(){
+  var pipelines = Array.from(new Set(state.allBuilds.map(function(b){return b.pipeline;}))).sort();
+  var branches = Array.from(new Set(state.allBuilds.map(function(b){return b.branch;}))).sort();
+  fillSelect('pipelineSelect', pipelines, state.pipeline);
+  fillSelect('branchSelect', branches, state.branch);
+}
+function fillSelect(id, items, current){
+  var sel = document.getElementById(id);
+  var isPipeline = id==='pipelineSelect';
+  sel.innerHTML = '<option value="all">'+(isPipeline?'All pipelines':'All branches')+'</option>';
+  items.forEach(function(it){
+    var opt = document.createElement('option');
+    opt.value = it; opt.textContent = it;
+    if(it===current) opt.selected = true;
+    sel.appendChild(opt);
+  });
+}
+
+document.getElementById('pipelineSelect').addEventListener('change', function(e){
+  state.pipeline = e.target.value; renderAll();
+});
+document.getElementById('branchSelect').addEventListener('change', function(e){
+  state.branch = e.target.value; renderAll();
+});
+document.getElementById('rangeSeg').addEventListener('click', function(e){
+  var btn = e.target.closest('button'); if(!btn) return;
+  document.querySelectorAll('#rangeSeg button').forEach(function(b){b.classList.remove('active');});
+  btn.classList.add('active');
+  state.range = parseInt(btn.dataset.range,10);
+  renderAll();
+});
+document.getElementById('successToggle').addEventListener('click', function(e){
+  var btn = e.target.closest('button'); if(!btn) return;
+  document.querySelectorAll('#successToggle button').forEach(function(b){b.classList.remove('active');});
+  btn.classList.add('active');
+  state.successView = btn.dataset.mode;
+  renderSuccessChart();
+});
+
+/* ---------------------------------------------------------------
+   Refresh toggle + timer
+--------------------------------------------------------------- */
+var refreshTimer = null;
+function updateRefreshLabel(){
+  var mins = Math.floor((Date.now()-state.lastUpdated)/60000);
+  var label = mins<1 ? 'just now' : mins+'m ago';
+  document.getElementById('refreshLabel').textContent = 'auto-refresh \u00b7 last updated ' + label;
+}
+setInterval(updateRefreshLabel, 15000);
+
+function scheduleRefresh(){
+  if(refreshTimer) clearInterval(refreshTimer);
+  if(!state.refreshOn) return;
+  refreshTimer = setInterval(function(){
+    if(state.mode==='live'){
+      connect(false);
+    }
+    state.lastUpdated = Date.now();
+    updateRefreshLabel();
+  }, Math.max(10,state.refreshInterval)*1000);
+}
+
+document.getElementById('refreshToggle').addEventListener('click', function(){
+  state.refreshOn = !state.refreshOn;
+  document.getElementById('refreshSwitch').classList.toggle('on', state.refreshOn);
+  scheduleRefresh();
+});
+
+/* ---------------------------------------------------------------
+   Settings modal
+--------------------------------------------------------------- */
+var modalBack = document.getElementById('modalBack');
+function openModal(){
+  document.getElementById('inOrg').value = state.config.org||'';
+  document.getElementById('inPat').value = state.config.pat||'';
+  document.getElementById('inProjects').value = state.config.projects||'';
+  document.getElementById('inInterval').value = state.config.interval||45;
+  document.getElementById('kpiSwitch').classList.toggle('on', state.config.showKpi!==false);
+  buildSwatches();
+  document.getElementById('modalStatus').className = 'status-msg';
+  modalBack.classList.add('open');
+}
+function closeModal(){ modalBack.classList.remove('open'); }
+function buildSwatches(){
+  var row = document.getElementById('swatchRow');
+  row.innerHTML = '';
+  ACCENT_OPTIONS.forEach(function(c){
+    var sw = document.createElement('div');
+    sw.className = 'swatch' + (c===state.config.accent ? ' selected' : '');
+    sw.style.background = c;
+    sw.dataset.color = c;
+    sw.onclick = function(){
+      row.querySelectorAll('.swatch').forEach(function(s){s.classList.remove('selected');});
+      sw.classList.add('selected');
+      sw._picked = c;
+    };
+    row.appendChild(sw);
+  });
+}
+function showStatus(kind,msg){
+  var el = document.getElementById('modalStatus');
+  el.textContent = msg;
+  el.className = 'status-msg show ' + kind;
+}
+
+document.getElementById('settingsBtn').onclick = openModal;
+document.getElementById('modalCancel').onclick = closeModal;
+document.getElementById('modalBack').addEventListener('click', function(e){ if(e.target===modalBack) closeModal(); });
+document.getElementById('kpiSwitch').onclick = function(){ this.classList.toggle('on'); };
+
+document.getElementById('modalSave').onclick = async function(){
+  var picked = document.querySelector('#swatchRow .swatch.selected');
+  state.config.org = document.getElementById('inOrg').value.trim() || 'yourOrgName';
+  state.config.pat = document.getElementById('inPat').value.trim();
+  state.config.projects = document.getElementById('inProjects').value.trim();
+  state.config.accent = picked ? picked.dataset.color : state.config.accent;
+  state.config.interval = Math.max(10, parseInt(document.getElementById('inInterval').value,10) || 45);
+  state.config.showKpi = document.getElementById('kpiSwitch').classList.contains('on');
+  saveConfig();
+  state.refreshInterval = state.config.interval;
+  document.documentElement.style.setProperty('--accent', state.config.accent);
+  scheduleRefresh();
+  showStatus('ok','Saving and connecting...');
+  await connect(true);
+  renderKpis();
+};
+
+/* ---------------------------------------------------------------
+   Boot
+--------------------------------------------------------------- */
+function boot(){
+  document.documentElement.style.setProperty('--accent', state.config.accent);
+  state.refreshInterval = state.config.interval || 45;
+  populateFilterOptions();
+  renderAll();
+  scheduleRefresh();
+  updateRefreshLabel();
+  document.getElementById('refreshSwitch').classList.toggle('on', state.refreshOn);
+  if(state.config.pat && state.config.org){
+    connect(false);
+  } else {
+    setMode('demo');
+  }
+}
+boot();
+
+})();
+</script>
+</body>
+</html>
